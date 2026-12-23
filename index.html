@@ -92,7 +92,39 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 .hush .last{animation:beat .75s infinite}
 @keyframes beat{0%,60%,100%{transform:none}15%{transform:scale(1.03)}30%{transform:none}45%{transform:scale(1.02)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#spin{position:sticky;bottom:16px;z-index:3;box-shadow:0 0 0 6px var(--sheet)}
+[hidden]{display:none!important}
+.chips.two{grid-template-columns:1fr 1fr;margin-bottom:20px}
+.chips.two span{font:700 15px/1.3 var(--jp);padding:10px 0}
+.size{display:flex;align-items:center;gap:12px}
+.size output{font:600 34px/1 var(--num);min-width:42px;text-align:center}
+.size button{width:46px;height:44px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);font:700 22px/1 var(--jp);cursor:pointer}
+.rule{display:grid;grid-template-columns:1fr 14px 1fr 12px 50px 16px 34px;align-items:center;gap:4px;text-align:center;font-size:14px}
+.rule input{width:100%;min-width:0;height:42px;font:600 23px/1 var(--num);text-align:center;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);padding:0;appearance:textfield;-moz-appearance:textfield}
+.rule input::-webkit-inner-spin-button{display:none;-webkit-appearance:none}
+.rule button{width:34px;height:42px;border:0;background:none;color:#8d3f0f;font:700 20px/1 var(--jp);cursor:pointer}
+.rule+small{display:block;color:var(--soft);font-size:12px;margin:3px 0 10px}
+.rule+small.ng{color:#a3200f;font-weight:700}
+#add{width:100%;height:42px;border:2px dashed var(--ink);border-radius:6px;background:none;color:var(--ink);font:700 14px var(--jp);cursor:pointer}
+#sum{font-size:14px;font-weight:700;margin:10px 0 0}#sum.ng{color:#a3200f}
+.table button:disabled:not(#spin){opacity:.4;cursor:not-allowed}
+.board{margin-top:24px;background:var(--sheet);border-radius:8px;padding:18px 20px;scroll-margin:calc(12px + env(safe-area-inset-top)) 0 calc(92px + env(safe-area-inset-bottom))}
+.board header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:8px}
+.board h2{font-size:18px;margin:0}.board header p{margin:0;font-size:14px}
+.board header b{font:600 24px/1 var(--num)}
+.board ol{list-style:none;margin:0;padding:0}
+.board li{display:grid;grid-template-columns:62px 44px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:54px;padding:6px 10px;border-top:1px solid #ddd0ba;border-left:6px solid var(--c,#d9cdb9);line-height:1.35}
+.board li>i{font:400 15px var(--num);color:var(--soft)}
+.board li>b{font:700 28px/1 var(--num)}
+.board li>span{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.board li small{display:block;font-size:12px;font-weight:400;color:var(--soft)}
+.board li>em{font:600 15px var(--num)}
+.board li.next{background:#ffe9b8}.board li.empty>span{font-weight:400;font-size:14px;color:var(--soft)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.acts button{flex:1 1 180px;min-height:46px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);font:700 15px var(--jp);cursor:pointer}
+.acts button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:900px){
+  .board{padding:16px 12px}.board li{grid-template-columns:50px 36px minmax(0,1fr) auto;gap:8px;padding:6px 8px}
   .wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
   #spin{position:fixed;z-index:5;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:auto;box-shadow:0 0 0 4px var(--sheet)}
   .court{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
@@ -117,7 +149,18 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 <div class="wrap">
   <form class="table" id="form">
     <h1>NBA 2K27<br>選手ルーレット</h1>
-    <fieldset>
+    <div class="chips two" id="modes" role="radiogroup" aria-label="モード"><label><input type="radio" name="mode" value="one" checked><span>1人を選ぶ</span></label><label><input type="radio" name="mode" value="team"><span>チームを作る</span></label></div>
+    <fieldset class="team" hidden>
+      <legend>ロスターの人数</legend>
+      <div class="size"><button type="button" id="less" aria-label="1人減らす">−</button><output id="size"></output><button type="button" id="more" aria-label="1人増やす">＋</button><span>人（最大15人）</span></div>
+    </fieldset>
+    <fieldset class="team" hidden>
+      <legend>レギュレーション（総合値と枠数）</legend>
+      <div id="rules"></div>
+      <button type="button" id="add">枠を追加</button>
+      <p id="sum" role="status"></p>
+    </fieldset>
+    <fieldset class="one">
       <legend>総合値の範囲</legend>
       <div class="nums"><input id="lo" type="number" inputmode="numeric" aria-label="総合値の下限"><span>から</span><input id="hi" type="number" inputmode="numeric" aria-label="総合値の上限"></div>
       <div class="bars" id="bars" aria-hidden="true"></div>
@@ -132,6 +175,8 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
     <fieldset>
       <legend>設定</legend>
       <label class="check"><input type="checkbox" id="nodup" checked>一度出た選手は除く</label>
+      <label class="check team" hidden><input type="checkbox" id="same" checked>同じ選手は1人まで（別の年代も含む）</label>
+      <label class="check team" hidden><input type="checkbox" id="fast" checked>演出を短くする（1人約8秒）</label>
       <label class="check"><input type="checkbox" id="skill">最高能力値からスタミナ・ハッスル・耐久力を除く</label>
       <label class="check"><input type="checkbox" id="sound" checked>効果音を鳴らす</label>
     </fieldset>
@@ -152,6 +197,11 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
         <section class="row r last" data-i="4"><h2>選手名</h2><div class="final"><div class="photo" id="photo"></div><div><div class="slot" aria-hidden="true"><div class="strip"></div></div><p class="note" id="info"></p></div></div></section>
       </div>
     </div>
+    <section class="board team" id="board" hidden>
+      <header><h2>チーム</h2><p id="avg"></p></header>
+      <ol id="team"></ol>
+      <div class="acts"><button type="button" id="rest">残りを一気に決める</button><button type="button" id="redo">最初からやり直す</button></div>
+    </section>
     <div class="sr" role="status" id="say"></div>
   </main>
 </div>
@@ -164,7 +214,7 @@ const TYPE=['現行','クラシック','オールタイム'];
 // 球団カラー [塗り, 差し色]
 const COLOR={'Atlanta Hawks':['#b3202c','#fdd68a'],'Boston Celtics':['#00693a','#f0d9a0'],'Brooklyn Nets':['#1d1d20','#d5d8dc'],'Charlotte Hornets':['#1d1160','#5fd3dc'],'Chicago Bulls':['#b80f33','#ffd9c9'],'Cleveland Cavaliers':['#6f0f36','#fdbb30'],'Dallas Mavericks':['#00468f','#c3ced6'],'Denver Nuggets':['#0e2240','#fec524'],'Detroit Pistons':['#1d428a','#ffb3b9'],'Free Agency':['#4a4a4a','#ffd36b'],'Golden State Warriors':['#1d428a','#ffc72c'],'Houston Rockets':['#b00c30','#f3dcc0'],'Indiana Pacers':['#002d62','#fdbb30'],'Los Angeles Clippers':['#0c2340','#9fc6ee'],'Los Angeles Lakers':['#552583','#fdb927'],'Memphis Grizzlies':['#34507f','#f5b112'],'Miami Heat':['#8c0327','#f9a01b'],'Milwaukee Bucks':['#00471b','#eee1c6'],'Minnesota Timberwolves':['#0c2340','#8fd158'],'New Jersey Nets':['#0b2a63','#ffb4bd'],'New Orleans Pelicans':['#0c2340','#d8bd8a'],'New York Knicks':['#00519c','#ffb37a'],'Oklahoma City Thunder':['#00649f','#fdbb30'],'Orlando Magic':['#0060a0','#d5dce0'],'Philadelphia 76ers':['#0057a0','#ffc2cb'],'Phoenix Suns':['#1d1160','#ff9d4d'],'Portland Trail Blazers':['#9c1f26','#f1e4e4'],'Sacramento Kings':['#5a2d81','#cbd2d8'],'San Antonio Spurs':['#23272a','#c4ced4'],'Seattle Supersonics':['#00583a','#ffc200'],'Toronto Raptors':['#96082a','#d9d2f2'],'Utah Jazz':['#002b5c','#f9a01b'],'Washington Wizards':['#002b5c','#ffb0ba']};
 
-const P=DATA.map((d,i)=>({id:i,name:d[0],team:d[1],fr:d[2],type:d[3],ov:d[4],pos:d[5],h:d[6],img:d[7],at:d[8]}));
+const P=DATA.map((d,i)=>({id:i,name:d[0],team:d[1],fr:d[2],type:d[3],ov:d[4],pos:[...new Set(d[5].split('/'))].filter(x=>x!=='N'&&x!=='A').join('/'),h:d[6],img:d[7],at:d[8]}));
 const $=s=>document.getElementById(s), reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const MIN=Math.min(...P.map(p=>p.ov)), MAX=Math.max(...P.map(p=>p.ov));
 const cells=[...document.querySelectorAll('[data-i]')].sort((a,b)=>a.dataset.i-b.dataset.i);
@@ -183,7 +233,119 @@ const poss=()=>[...document.querySelectorAll('[name=pos]:checked')].map(e=>e.val
 // 1つ目がメイン、2つ目がサブポジション
 const plays=(p,q)=>($('sub').checked?p.pos.split('/'):[p.pos.split('/')[0]]).some(x=>q.includes(x));
 function pool(){const t=types(),q=poss();return P.filter(p=>inRange(p)&&t.includes(p.type)&&plays(p,q)&&!($('nodup').checked&&drawn.has(p.id)))}
+
+/* ---------- チーム作成 ---------- */
+const RULE_MAX=8, SIZE_MAX=15, SAVE='nba2k27-team';
+let mode='one', size=10, rules=[[91,95,1],[87,90,1],[80,85,3],[78,83,5]], draft=null; // draft={slots,picks}
+try{ // 前回の設定を復元（壊れた値は使わない）
+  const s=JSON.parse(localStorage.getItem(SAVE)), int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+  if(s&&int(s.size,1,SIZE_MAX)&&Array.isArray(s.rules)&&int(s.rules.length,1,RULE_MAX)&&s.rules.every(r=>int(r[0],MIN,r[1])&&int(r[1],r[0],MAX)&&int(r[2],1,SIZE_MAX))){size=s.size;rules=s.rules;if(s.mode==='team')mode='team'}
+}catch{}
+const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify({mode,size,rules}))}catch{}};
+const within=(p,r)=>p.ov>=r[0]&&p.ov<=r[1];
+const span=r=>r[0]===r[1]?`${r[0]}`:`${r[0]}〜${r[1]}`;
+const who=p=>$('same').checked?p.name.replace(/\s+/g,' '):p.id;
+// 低い枠から決めて、一番強い枠を最後に回す
+const makeSlots=()=>rules.flatMap(r=>Array(r[2]).fill(r)).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+function entrants(){ // チームに入れられる選手（決定済みを除く）
+  const t=types(),q=poss(),used=new Set(draft?draft.picks.map(who):[]);
+  return P.filter(p=>t.includes(p.type)&&plays(p,q)&&!($('nodup').checked&&drawn.has(p.id))&&!used.has(who(p)));
+}
+// 全枠を別々の選手で埋められるか調べる（二部マッチング）。埋まるなら使った選手、無理ならnull
+function assign(slots,list,ban){
+  const sets=slots.map(r=>{const s=new Set();for(const p of list){if(within(p,r))s.add(who(p));if(s.size>slots.length)break}return s});
+  const got=new Map();
+  const put=(i,seen)=>{for(const k of sets[i]){if(k===ban||seen.has(k))continue;seen.add(k);if(!got.has(k)||put(got.get(k),seen)){got.set(k,i);return true}}return false};
+  return slots.every((_,i)=>put(i,new Set()))?got:null;
+}
+function candidates(slots,k){ // 範囲が重なる枠でも、後の枠が埋まらなくなる選手は外す
+  const list=entrants(),rest=slots.slice(k+1),got=assign(rest,list);
+  if(!got)return [];
+  const memo=new Map(),ok=w=>{if(!got.has(w))return true;if(!memo.has(w))memo.set(w,!!assign(rest,list,w));return memo.get(w)};
+  return list.filter(p=>within(p,slots[k])&&ok(who(p)));
+}
+function drawRules(){
+  $('rules').innerHTML=rules.map((r,i)=>`<div class="rule" data-r="${i}"><input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" data-c="0" aria-label="枠${i+1}の総合値の下限"><span>〜</span><input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" data-c="1" aria-label="枠${i+1}の総合値の上限"><span>：</span><input type="number" inputmode="numeric" min="1" max="${SIZE_MAX}" data-c="2" aria-label="枠${i+1}の人数"><span>枠</span><button type="button" data-del="${i}" aria-label="枠${i+1}を削除">×</button></div><small></small>`).join('');
+}
+function drawTeam(){
+  const slots=draft?draft.slots:makeSlots(),picks=draft?draft.picks:[];
+  $('team').innerHTML=slots.map((r,i)=>{const p=picks[i];
+    return p?`<li style="--c:${(COLOR[p.fr]||COLOR['Free Agency'])[0]}"><i>${span(r)}</i><b>${p.ov}</b><span>${esc(p.name)}<small>${esc(p.team)}</small></span><em>${p.pos}</em></li>`
+      :`<li class="empty${i===picks.length?' next':''}"><i>${span(r)}</i><b>?</b><span>${i===picks.length?'次に決まる枠':'未定'}</span></li>`}).reverse().join('');
+  $('avg').innerHTML=picks.length?`${picks.length}/${slots.length}人　平均総合値 <b>${(picks.reduce((a,p)=>a+p.ov,0)/picks.length).toFixed(1)}</b>`:`0/${slots.length}人`;
+}
+const full=()=>!!draft&&draft.picks.length===draft.slots.length;
+function refreshTeam(){
+  const list=entrants(),sum=rules.reduce((a,r)=>a+r[2],0),slots=draft?draft.slots:makeSlots(),k=draft?draft.picks.length:0;
+  $('size').textContent=size;
+  let short='';
+  document.querySelectorAll('.rule').forEach((e,i)=>{const r=rules[i],n=new Set(list.filter(p=>within(p,r)).map(who)).size,ng=!draft&&n<r[2];
+    e.querySelectorAll('input').forEach((x,c)=>x.value=r[c]);
+    e.nextElementSibling.textContent=`候補 ${n}人${ng?'（足りません）':''}`;e.nextElementSibling.className=ng?'ng':'';if(ng)short||=span(r)});
+  const t=types(),q=poss(),hit=P.filter(p=>rules.some(r=>within(p,r)));
+  document.querySelectorAll('.n').forEach((e,i)=>e.textContent=hit.filter(p=>p.type===i&&plays(p,q)).length+'人');
+  document.querySelectorAll('#poss small').forEach((e,i)=>e.textContent=hit.filter(p=>t.includes(p.type)&&plays(p,[POS[i]])).length+'人');
+  const d=size-sum;$('sum').className=d?'ng':'';
+  $('sum').textContent=`枠の合計 ${sum}/${size}人`+(d>0?`：あと${d}枠足りません`:d<0?`：${-d}枠多すぎます`:'');
+  let msg='',cand=[];
+  if(full())msg='チームが完成しました。';
+  else if(!draft&&d)msg='枠の合計をロスターの人数に合わせてください。';
+  else if(!poss().length)msg='ポジションを1つ以上選んでください。';
+  else if(!types().length)msg='対象の選手を1つ以上選んでください。';
+  else if(short)msg=`総合値${short}の候補が足りません。範囲や条件を広げるか、履歴を消してください。`;
+  else{cand=candidates(slots,k);msg=cand.length?(draft?`${k}/${slots.length}人が決定。設定を変えるには「最初からやり直す」を押してください。`:`総合値が低い枠から順に、1人ずつ決めます。`):'範囲が重なる枠を合わせると候補が足りません。条件を広げてください。'}
+  $('pool').textContent=msg;
+  if(!busy){$('spin').disabled=!cand.length&&!full();$('spin').textContent=full()?'新しいチームを作る':`${k+1}人目を回す`}
+  $('rest').disabled=busy||!cand.length;$('redo').disabled=busy||!draft;$('rest').hidden=full();
+  if(!busy&&!$('court').classList.contains('done')) $('left').textContent=cand.length+'人';
+  drawTeam();
+}
+// 抽選中は全設定、チーム作成の途中は結果に関わる設定を変更できないようにする
+function lock(){
+  $('form').querySelectorAll('input,.size button,#rules button,#add').forEach(e=>e.disabled=e.id!=='sound'&&(busy||!!draft&&e.id!=='fast'));
+  if(busy||draft)return;
+  $('less').disabled=size<=1;$('more').disabled=size>=SIZE_MAX;$('add').disabled=rules.length>=RULE_MAX;
+  document.querySelectorAll('[data-del]').forEach(e=>e.disabled=rules.length<2);
+}
+function idle(){ // 抽選前の画面に戻す
+  $('court').classList.remove('done','painted','hush');$('court').style.removeProperty('--accent');
+  $('ties').textContent=$('info').textContent=$('say').textContent='';$('photo').className='photo';$('photo').innerHTML='';
+  cells.forEach((c,i)=>{c.classList.remove('hit','live');show(i,null)});
+  $('stage').textContent=mode==='team'?'枠を決めて回してください':'範囲を決めて回してください';
+}
+function setMode(){
+  document.querySelectorAll('.team').forEach(e=>e.hidden=mode!=='team');document.querySelectorAll('.one').forEach(e=>e.hidden=mode!=='one');
+  document.querySelector(`[name=mode][value=${mode}]`).checked=true;
+  if(mode==='one')$('spin').textContent='ルーレットを回す';
+  idle();refresh();lock();
+}
+const edited=()=>{save();refresh();lock()};
+$('modes').onchange=e=>{mode=e.target.value;save();setMode()};
+$('less').onclick=()=>{size=Math.max(1,size-1);edited()};
+$('more').onclick=()=>{size=Math.min(SIZE_MAX,size+1);edited()};
+$('add').onclick=()=>{ // 足りない人数分の枠を、一番低い枠のすぐ下に作る
+  if(rules.length>=RULE_MAX)return;
+  const low=Math.min(...rules.map(r=>r[0])),hi=Math.max(MIN,low-1),need=size-rules.reduce((a,r)=>a+r[2],0);
+  rules.push([Math.max(MIN,hi-4),hi,Math.max(1,need)]);drawRules();edited()};
+$('rules').onclick=e=>{const d=e.target.dataset.del;if(d===undefined||rules.length<2)return;rules.splice(+d,1);drawRules();edited()};
+$('rules').onchange=e=>{
+  const r=rules[+e.target.closest('.rule').dataset.r],c=+e.target.dataset.c,v=e.target.value;
+  if(v!==''){if(c===2)r[2]=Math.min(SIZE_MAX,Math.max(1,Math.round(+v)));else{r[c]=clamp(+v);if(r[0]>r[1])r[1-c]=r[c]}}
+  edited()};
+async function nextPick(quick){
+  draft??={slots:makeSlots(),picks:[]};
+  const k=draft.picks.length,all=candidates(draft.slots,k);if(!all.length)return false;
+  await spin(all,{quick,label:`${k+1}/${draft.slots.length}人目　${span(draft.slots[k])}`,pick:p=>draft.picks.push(p)});
+  if(full()){if(!quick)await wait(1800);toBoard()}
+  return true;
+}
+const toBoard=()=>$('board').scrollIntoView({block:innerWidth<=900?'start':'nearest',behavior:reduce?'auto':'smooth'});
+function resetTeam(){draft=null;idle();refresh();lock()}
+$('redo').onclick=()=>{if(!busy)resetTeam()};
+$('rest').onclick=async()=>{if(busy)return;while(!full()&&await nextPick(true));};
+
 function refresh(){
+  if(mode==='team')return refreshTeam();
   $('lo').value=$('slo').value=lo; $('hi').value=$('shi').value=hi;
   // 両端が重なっても下限側のつまみを動かせるようにする
   $('slo').style.zIndex=lo>(MIN+MAX)/2?2:1; $('shi').style.zIndex=lo>(MIN+MAX)/2?1:2;
@@ -202,7 +364,7 @@ $('slo').oninput=e=>{lo=Math.min(+e.target.value,hi);refresh()};
 $('shi').oninput=e=>{hi=Math.max(+e.target.value,lo);refresh()};
 $('lo').onchange=e=>{lo=e.target.value===''?MIN:clamp(+e.target.value);if(lo>hi)hi=lo;refresh()};
 $('hi').onchange=e=>{hi=e.target.value===''?MAX:clamp(+e.target.value);if(hi<lo)lo=hi;refresh()};
-$('posset').onchange=$('types').onchange=$('nodup').onchange=refresh;
+$('posset').onchange=$('types').onchange=$('nodup').onchange=$('same').onchange=()=>refresh();
 
 /* ---------- 効果音（Web Audioで合成） ---------- */
 let ac;
@@ -268,44 +430,43 @@ function reel(i,win,near,all,n,ms){
 const STEP=['チームを抽選中','一番の武器は？','どの時代のチーム？','総合値は？','選ばれた選手は…'];
 // 小さい画面では、いま動いている行が隠れないように追いかける
 const follow=i=>{if(innerWidth<=900)cells[i].scrollIntoView({block:'nearest',behavior:reduce||skip?'auto':'smooth'})};
-async function spin(){
-  const all=pool();if(!all.length)return;
-  busy=true;skip=false;$('spin').textContent='結果まで飛ばす';
+async function spin(all,{quick=false,label='',pick}={}){
+  if(!all.length)return;
+  const fast=mode==='team'&&$('fast').checked,k=fast?.3:1; // 演出時間の倍率
+  busy=true;skip=quick;$('spin').textContent='結果まで飛ばす';
   try{ac??=new AudioContext();ac.resume()}catch{}
   const win=all[randomIndex(all.length)],court=$('court');
   court.classList.remove('done','painted','hush');
   cells.forEach((c,i)=>{c.classList.remove('hit','live');show(i,null)});
   $('ties').textContent=$('info').textContent=$('say').textContent='';$('photo').className='photo';$('photo').innerHTML='';
-  $('form').querySelectorAll('input').forEach(e=>{if(e.id!=='sound')e.disabled=true});
-  if(innerWidth<=900)court.scrollIntoView({behavior:reduce?'auto':'smooth'});
+  lock();$('rest').disabled=$('redo').disabled=true;
+  if(!quick&&(innerWidth<=900||court.getBoundingClientRect().top<0||cells[4].getBoundingClientRect().bottom>innerHeight))court.scrollIntoView({behavior:reduce?'auto':'smooth'});
   // 写真は先読みし、選手名が出るまで見せない
-  if(win.img){const im=new Image();im.referrerPolicy='no-referrer';im.alt='';im.onload=()=>$('photo').contains(im)&&($('photo').classList.add('ok'),court.classList.contains('done')&&requestAnimationFrame(()=>{show(4,win);follow(4)}));$('photo').append(im);im.src=IMG+win.img}
+  if(win.img){const im=new Image();im.referrerPolicy='no-referrer';im.alt='';im.onload=()=>$('photo').contains(im)&&($('photo').classList.add('ok'),court.classList.contains('done')&&requestAnimationFrame(()=>{show(4,win);if(mode==="team"&&full()&&quick)toBoard();else follow(4)}));$('photo').append(im);im.src=IMG+win.img}
   let near=all;$('left').textContent=near.length+'人';
   const N=[28,28,24,30,34],MS=[2600,2800,2800,3800,5200];
   for(let i=0;i<5;i++){
-    $('stage').textContent=STEP[i];if(i)follow(i);
-    if(i===4){court.classList.add('hush');for(let b=0;b<3&&!skip;b++){sBeat();await wait(750)}}
-    await reel(i,win,near,all,N[i],MS[i]);
+    $('stage').innerHTML=(label?`<b>${label}</b><br>`:'')+STEP[i];if(i&&!quick)follow(i);
+    if(i===4){court.classList.add('hush');for(let b=0;b<(fast?1:3)&&!skip;b++){sBeat();await wait(750)}}
+    await reel(i,win,near,all,fast?Math.round(N[i]*.45):N[i],MS[i]*k);
     court.classList.remove('hush');cells[i].classList.add('hit');
     near=near.filter(p=>FACE[i](p)===FACE[i](win));$('left').textContent=near.length+'人';
     if(i===0){const c=COLOR[win.fr]||COLOR['Free Agency'];court.style.setProperty('--paint',c[0]);court.style.setProperty('--accent',c[1]);court.classList.add('painted')}
     if(i===1){const b=best(win);if(b.ties.length)$('ties').textContent=`同じ${b.v}：${b.ties.slice(0,3).map(a=>ATTR[a]).join('、')}${b.ties.length>3?` ほか${b.ties.length-3}項目`:''}`}
-    if(i<4){if(!skip)sStop(i);await wait(750+i*150)}
+    if(i<4){if(!skip)sStop(i);await wait((750+i*150)*k)}
   }
-  sEnd();court.classList.add('done');
-  $('stage').textContent='決定';$('info').textContent=[win.pos,win.h].filter(Boolean).join('　');
+  pick?.(win);if(!quick||full())sEnd();court.classList.add('done');
+  $('stage').innerHTML=(label?`<b>${label}</b><br>`:'')+'決定';$('info').textContent=[win.pos,win.h].filter(Boolean).join('　');
   show(4,win);
   const b=best(win);$('say').textContent=`${win.name}、総合値${win.ov}、${win.team}、${ATTR[b.i]}${b.v}`;
   drawn.add(win.id);$('clear').hidden=false;
   $('log').insertAdjacentHTML('afterbegin',`<li><b>${win.ov}</b><span>${esc(win.name)}<small>${esc(win.team)}</small></span></li>`);
-  $('form').querySelectorAll('input').forEach(e=>e.disabled=false);
-  busy=false;$('spin').textContent='もう一度回す';refresh();follow(4); // 履歴の追加で位置がずれるため最後に合わせる
+  busy=false;$('spin').textContent='もう一度回す';lock();refresh();if(!quick)follow(4); // 履歴の追加で位置がずれるため最後に合わせる
 }
-$('form').onsubmit=e=>{e.preventDefault();if(busy){skip=true;wake&&wake()}else spin()};
+$('form').onsubmit=e=>{e.preventDefault();if(busy){skip=true;wake&&wake()}else if(mode==='one')spin(pool());else if(full())resetTeam();else nextPick(false)};
 $('clear').onclick=()=>{drawn.clear();$('log').innerHTML='';$('clear').hidden=true;refresh()};
 addEventListener('resize',()=>{if(!busy)cells.forEach((c,i)=>{const s=c.querySelector('.strip');s.firstChild.style.height=s.parentNode.clientHeight+'px';fit(s,s.parentNode.clientWidth)})});
-$('stage').textContent='範囲を決めて回してください';
-cells.forEach((c,i)=>show(i,null));refresh();
+drawRules();setMode();
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
