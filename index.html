@@ -123,6 +123,10 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 .board li button{position:absolute;inset:0;border:0;background:none;cursor:pointer;width:100%}.board li button:disabled{cursor:not-allowed}
 .board li.empty:not(.next):hover{background:#fff3d9}
 .board li.next>span{color:var(--ink)!important;font-weight:700!important}
+.board h3{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 0;padding:7px 10px;font-size:15px;background:var(--ink);color:#fff}
+.board h3 span{font-weight:400;font-size:13px}
+.board li.swap{background:#d8e6f7;box-shadow:inset 0 0 0 2px #1768c9}
+#swaphint{margin:12px 0 0;font-size:13px;color:var(--soft)}
 #mix{margin:0 0 10px;font-size:14px;color:var(--soft)}
 .board #posset{margin:16px 0 0;max-width:420px}.board li.empty>span{font-weight:400;font-size:14px;color:var(--soft)}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
@@ -205,9 +209,10 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
     <section class="board team" id="board" hidden>
       <header><h2>チーム</h2><p id="avg"></p></header>
       <p id="mix"></p>
-      <ol id="team"></ol>
+      <div id="team"></div>
+      <p id="swaphint" role="status"></p>
       <div id="posplace"></div>
-      <div class="acts"><button type="button" id="rest">残りを一気に決める</button><button type="button" id="redo">最初からやり直す</button></div>
+      <div class="acts"><button type="button" id="rest">残りを一気に決める（ポジション均等）</button><button type="button" id="redo">最初からやり直す</button></div>
     </section>
     <div class="sr" role="status" id="say"></div>
   </main>
@@ -243,7 +248,7 @@ function pool(){const t=types(),q=poss();return P.filter(p=>inRange(p)&&t.includ
 
 /* ---------- チーム作成 ---------- */
 const RULE_MAX=8, SIZE_MAX=15, SAVE='nba2k27-team';
-let mode='one', size=10, rules=[[91,95,1],[87,90,1],[80,85,3],[78,83,5]], draft=null, sel=null; // draft={slots,picks（枠と同じ並び。未定は空）}、sel=次に回す枠
+let mode='one', size=10, rules=[[91,95,1],[87,90,1],[80,85,3],[78,83,5]], draft=null, sel=null, swap=null, uneven=false; // draft={slots,picks（枠と同じ並び。未定は空）}、sel=次に回す枠、swap=入れ替え元の枠
 try{ // 前回の設定を復元（壊れた値は使わない）
   const s=JSON.parse(localStorage.getItem(SAVE)), int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
   if(s&&int(s.size,1,SIZE_MAX)&&Array.isArray(s.rules)&&int(s.rules.length,1,RULE_MAX)&&s.rules.every(r=>int(r[0],MIN,r[1])&&int(r[1],r[0],MAX)&&int(r[2],1,SIZE_MAX))){size=s.size;rules=s.rules;if(s.mode==='team')mode='team'}
@@ -261,8 +266,10 @@ function entrants(){ // チームに入れられる選手（決定済みを除�
   return P.filter(p=>t.includes(p.type)&&!($('nodup').checked&&drawn.has(p.id))&&!used.has(who(p)));
 }
 // 全枠を別々の選手で埋められるか調べる（二部マッチング）。埋まるなら使った選手、無理ならnull
+const main=p=>p.pos.split('/')[0];
+const fits=(p,r)=>within(p,r)&&(!r[3]||main(p)===r[3]); // r[3]はメインポジションの指定（一括抽選でだけ使う）
 function assign(slots,list,ban){
-  const sets=slots.map(r=>{const s=new Set();for(const p of list){if(within(p,r))s.add(who(p));if(s.size>slots.length)break}return s});
+  const sets=slots.map(r=>{const s=new Set();for(const p of list){if(fits(p,r))s.add(who(p));if(s.size>slots.length)break}return s});
   const got=new Map();
   const put=(i,seen)=>{for(const k of sets[i]){if(k===ban||seen.has(k))continue;seen.add(k);if(!got.has(k)||put(got.get(k),seen)){got.set(k,i);return true}}return false};
   return slots.every((_,i)=>put(i,new Set()))?got:null;
@@ -280,13 +287,46 @@ function candidates(k){ // 範囲が重なる枠でも、残りの枠が埋ま�
 function drawRules(){
   $('rules').innerHTML=rules.map((r,i)=>`<div class="rule" data-r="${i}"><input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" data-c="0" aria-label="枠${i+1}の総合値の下限"><span>〜</span><input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" data-c="1" aria-label="枠${i+1}の総合値の上限"><span>：</span><input type="number" inputmode="numeric" min="1" max="${SIZE_MAX}" data-c="2" aria-label="枠${i+1}の人数"><span>枠</span><button type="button" data-del="${i}" aria-label="枠${i+1}を削除">×</button></div><small></small>`).join('');
 }
+// スタメンは総合値の高い枠から5人。枠は低い順に並んでいるので末尾の5つ
+const FIVE=5, firstFive=n=>Array.from({length:n},(_,i)=>i).slice(-FIVE), starters=()=>draft?draft.start:firstFive(slotsNow().length);
+const mean=a=>(a.reduce((s,p)=>s+p.ov,0)/a.length).toFixed(1);
 function drawTeam(){
-  const slots=slotsNow(),picks=picksNow(),k=target(),got=picks.filter(Boolean);
-  $('team').innerHTML=slots.map((r,i)=>{const p=picks[i];
-    return p?`<li style="--c:${(COLOR[p.fr]||COLOR['Free Agency'])[0]}"><i>${span(r)}</i><b>${p.ov}</b><span>${esc(p.name)}<small>${esc(p.team)}</small></span><em>${p.pos}</em></li>`
-      :`<li class="empty${i===k?' next':''}"><i>${span(r)}</i><b>?</b><span>${i===k?'次に回す枠':'この枠を先に回す'}</span><button type="button" data-slot="${i}" aria-pressed="${i===k}" aria-label="総合値${span(r)}の枠を次に回す"${busy?' disabled':''}></button></li>`}).reverse().join('');
-  $('avg').innerHTML=`${got.length}/${slots.length}人`+(got.length?`　平均総合値 <b>${(got.reduce((a,p)=>a+p.ov,0)/got.length).toFixed(1)}</b>`:'');
-  $('mix').textContent=got.length?'メインポジション：'+POS.map(t=>`${t} ${got.filter(p=>p.pos.split('/')[0]===t).length}`).join('　'):'回したい枠を選んでください。選ばなければ低い枠から回します。';
+  const slots=slotsNow(),picks=picksNow(),k=target(),got=picks.filter(Boolean),start=starters(),off=busy?' disabled':'';
+  const row=i=>{const r=slots[i],p=picks[i];
+    return p?`<li class="${i===swap?'swap':''}" style="--c:${(COLOR[p.fr]||COLOR['Free Agency'])[0]}"><i>${span(r)}</i><b>${p.ov}</b><span>${esc(p.name)}<small>${esc(p.team)}</small></span><em>${p.pos}</em><button type="button" data-swap="${i}" aria-pressed="${i===swap}" aria-label="${esc(p.name)}を入れ替える"${off}></button></li>`
+      :`<li class="empty${i===k?' next':''}"><i>${span(r)}</i><b>?</b><span>${i===k?'次に回す枠':'この枠を先に回す'}</span><button type="button" data-slot="${i}" aria-pressed="${i===k}" aria-label="総合値${span(r)}の枠を次に回す"${off}></button></li>`};
+  const group=(name,ids)=>{if(!ids.length)return '';const g=ids.map(i=>picks[i]).filter(Boolean);
+    return `<h3>${name}<span>${g.length}/${ids.length}人${g.length?`　平均 ${mean(g)}`:''}</span></h3><ol>${ids.map(row).join('')}</ol>`};
+  const ids=slots.map((_,i)=>i).reverse();
+  $('team').innerHTML=group('スタメン',ids.filter(i=>start.includes(i)))+group('ベンチ',ids.filter(i=>!start.includes(i)));
+  $('avg').innerHTML=`${got.length}/${slots.length}人`+(got.length?`　平均総合値 <b>${mean(got)}</b>`:'');
+  $('mix').textContent=got.length?'メインポジション：'+POS.map(t=>`${t} ${got.filter(p=>main(p)===t).length}`).join('　'):'回したい枠を選んでください。選ばなければ低い枠から回します。';
+  const both=picks.some((p,i)=>p&&start.includes(i))&&picks.some((p,i)=>p&&!start.includes(i));
+  $('swaphint').textContent=swap!==null?`${picks[swap].name}と入れ替える${start.includes(swap)?'ベンチ':'スタメン'}の選手を選んでください。`:both?'決まった選手を押すと、スタメンとベンチを入れ替えられます。':'';
+}
+function chooseSwap(i){ // 別の区分の選手を続けて押したら入れ替える
+  const s=draft.start;
+  if(swap===null)swap=i;else if(swap===i)swap=null;
+  else if(s.includes(swap)===s.includes(i))swap=i;
+  else{const [out,into]=s.includes(swap)?[swap,i]:[i,swap];draft.start=s.map(x=>x===out?into:x);swap=null}
+}
+/* 残りを一気に決めるときの割り当て。決定済みも数えて、少ないポジションから順に足す
+   （10人なら各2人）。スタメンにはなるべく別々のポジションを置く */
+function planRest(){
+  const slots=slotsNow(),picks=picksNow(),start=starters(),list=entrants(),open=slots.map((_,i)=>i).filter(i=>!picks[i]);
+  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=randomIndex(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+  const has=i=>picks[i]?main(picks[i]):null;
+  for(let free=0;free<=open.length;free++)for(let t=0;t<(free===open.length?1:80);t++){
+    const cnt=Object.fromEntries(POS.map(x=>[x,0]));picks.forEach(p=>p&&cnt[main(p)]++);
+    let bag=open.map(()=>{const m=Math.min(...Object.values(cnt)),x=mix(POS.filter(x=>cnt[x]===m))[0];cnt[x]++;return x});
+    const pos={},used=new Set(start.map(has).filter(Boolean)),any=new Set(mix(open).slice(0,free)); // anyはポジション不問にする枠
+    for(const i of mix(open.filter(i=>start.includes(i)))){
+      bag=mix(bag);const j=t<50?Math.max(0,bag.findIndex(x=>!used.has(x))):0;pos[i]=bag.splice(j,1)[0];used.add(pos[i])}
+    bag=mix(bag);open.filter(i=>!start.includes(i)).forEach(i=>pos[i]=bag.pop());
+    const plan=open.map(i=>[...slots[i].slice(0,3),any.has(i)?null:pos[i]]);
+    if(assign(plan,list))return {open,plan,free};
+  }
+  return null;
 }
 const full=()=>!!draft&&count()===draft.slots.length;
 function refreshTeam(){
@@ -303,7 +343,7 @@ function refreshTeam(){
   const d=size-sum;$('sum').className=d?'ng':'';
   $('sum').textContent=`枠の合計 ${sum}/${size}人`+(d>0?`：あと${d}枠足りません`:d<0?`：${-d}枠多すぎます`:'');
   let msg='',cand=[];
-  if(full())msg='チームが完成しました。';
+  if(full())msg='チームが完成しました。'+(uneven?'候補が足りないため、ポジションは均等になっていません。':'');
   else if(!draft&&d)msg='枠の合計をロスターの人数に合わせてください。';
   else if(!poss().length)msg='ポジションを1つ以上選んでください。';
   else if(!types().length)msg='対象の選手を1つ以上選んでください。';
@@ -311,7 +351,7 @@ function refreshTeam(){
   else{cand=candidates(k);msg=cand.length?(draft?`${n}/${slots.length}人が決定。枠とポジションは1人ごとに選べます。ほかの設定を変えるには「最初からやり直す」を押してください。`:'回す枠とポジションは、チーム一覧で1人ごとに選べます。'):here.some(p=>plays(p,poss()))?'範囲が重なる枠を合わせると候補が足りません。条件を広げてください。':`総合値${span(slots[k])}に、選んだポジションの選手がいません。ポジションを増やすか、別の枠を選んでください。`}
   $('pool').textContent=msg;
   if(!busy){$('spin').disabled=!cand.length&&!full();$('spin').textContent=full()?'新しいチームを作る':`${n+1}人目を回す（${span(slots[k])}）`}
-  $('rest').disabled=busy||!cand.length;$('redo').disabled=busy||!draft;$('rest').hidden=full();
+  $('rest').disabled=busy||full()||!draft&&!!(d||short)||!assign(slots.filter((_,i)=>!picksNow()[i]),list);$('redo').disabled=busy||!draft;$('rest').hidden=full();
   if(!busy&&!$('court').classList.contains('done')) $('left').textContent=cand.length+'人';
   drawTeam();
 }
@@ -337,7 +377,7 @@ function setMode(){
   if(mode==='one')$('spin').textContent='ルーレットを回す';
   idle();refresh();lock();
 }
-$('team').onclick=e=>{const i=e.target.dataset.slot;if(i===undefined||busy)return;sel=+i;refresh();$('team').querySelector(`[data-slot="${i}"]`)?.focus({preventScroll:true})};
+$('team').onclick=e=>{const {slot,swap:w}=e.target.dataset,i=slot??w;if(i===undefined||busy)return;if(slot===undefined)chooseSwap(+i);else{sel=+i;swap=null}refresh();$('team').querySelector(`[data-slot="${i}"],[data-swap="${i}"]`)?.focus({preventScroll:true})};
 const edited=()=>{sel=null;save();refresh();lock()};
 $('modes').onchange=e=>{mode=e.target.value;save();setMode()};
 $('less').onclick=()=>{size=Math.max(1,size-1);edited()};
@@ -351,17 +391,24 @@ $('rules').onchange=e=>{
   const r=rules[+e.target.closest('.rule').dataset.r],c=+e.target.dataset.c,v=e.target.value;
   if(v!==''){if(c===2)r[2]=Math.min(SIZE_MAX,Math.max(1,Math.round(+v)));else{r[c]=clamp(+v);if(r[0]>r[1])r[1-c]=r[c]}}
   edited()};
-async function nextPick(quick){
-  draft??={slots:makeSlots(),picks:[]};
-  const k=target(),all=candidates(k);if(!all.length){if(!count())draft=null;refresh();lock();return false}
+const begin=()=>{if(!draft){const slots=makeSlots();draft={slots,picks:[],start:firstFive(slots.length)};uneven=false}swap=null};
+async function nextPick(quick,k,all){
+  begin();k??=target();all??=candidates(k);if(!all.length){if(!count())draft=null;refresh();lock();return false}
   await spin(all,{quick,label:`${count()+1}/${draft.slots.length}人目　${span(draft.slots[k])}`,pick:p=>{draft.picks[k]=p;sel=null}});
   if(full()){if(!quick)await wait(1800);toBoard()}
   return true;
 }
 const toBoard=()=>$('board').scrollIntoView({block:innerWidth<=900?'start':'nearest',behavior:reduce?'auto':'smooth'});
-function resetTeam(){draft=null;sel=null;idle();refresh();lock()}
+function resetTeam(){draft=null;sel=null;swap=null;uneven=false;idle();refresh();lock()}
 $('redo').onclick=()=>{if(!busy)resetTeam()};
-$('rest').onclick=async()=>{if(busy)return;while(!full()&&await nextPick(true));};
+$('rest').onclick=async()=>{if(busy)return;begin();
+  const p=planRest();if(!p){refresh();lock();return}
+  uneven=p.free>0;
+  for(let n=0;n<p.open.length;n++){ // 割り当てた枠とポジションを守りながら1人ずつ抽選する
+    const rest=p.plan.slice(n+1),list=entrants(),got=assign(rest,list),memo=new Map();
+    const ok=w=>{if(!got.has(w))return true;if(!memo.has(w))memo.set(w,!!assign(rest,list,w));return memo.get(w)};
+    await nextPick(true,p.open[n],list.filter(x=>fits(x,p.plan[n])&&ok(who(x))));
+  }};
 
 function refresh(){
   if(mode==='team')return refreshTeam();
