@@ -113,7 +113,7 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 .board h2{font-size:18px;margin:0}.board header p{margin:0;font-size:14px}
 .board header b{font:600 24px/1 var(--num)}
 .board ol{list-style:none;margin:0;padding:0}
-.board li{display:grid;grid-template-columns:62px 44px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:54px;padding:6px 10px;border-top:1px solid #ddd0ba;border-left:6px solid var(--c,#d9cdb9);line-height:1.35}
+.board li{display:grid;grid-template-columns:62px 44px minmax(0,1fr) auto auto;gap:10px;align-items:center;min-height:54px;padding:6px 10px;border-top:1px solid #ddd0ba;border-left:6px solid var(--c,#d9cdb9);line-height:1.35}
 .board li>i{font:400 15px var(--num);color:var(--soft)}
 .board li>b{font:700 28px/1 var(--num)}
 .board li>span{font-weight:700;font-size:16px;overflow-wrap:anywhere}
@@ -126,6 +126,11 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 .board h3{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 0;padding:7px 10px;font-size:15px;background:var(--ink);color:#fff}
 .board h3 span{font-weight:400;font-size:13px}
 .board li.swap{background:#d8e6f7;box-shadow:inset 0 0 0 2px #1768c9}
+.board li>em{text-align:right}
+.board .ops{display:flex;gap:8px;justify-content:flex-end}
+.board .ops button{position:relative;z-index:1;inset:auto;width:auto;min-height:36px;margin:0;padding:0 10px;border:2px solid #a94d14;border-radius:6px;background:#fff;color:#8d3f0f;font:700 13px var(--jp)}
+.board .ops button:disabled{opacity:.4}
+.board li small.cnt{color:#a3200f;font-weight:700}
 #swaphint{margin:12px 0 0;font-size:13px;color:var(--soft)}
 #mix{margin:0 0 10px;font-size:14px;color:var(--soft)}
 .board #posset{margin:16px 0 0;max-width:420px}.board li.empty>span{font-weight:400;font-size:14px;color:var(--soft)}
@@ -133,7 +138,7 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
 .acts button{flex:1 1 180px;min-height:46px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);font:700 15px var(--jp);cursor:pointer}
 .acts button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:900px){
-  .board{padding:16px 12px}.board li{grid-template-columns:50px 36px minmax(0,1fr) auto;gap:8px;padding:6px 8px}
+  .board{padding:16px 12px}.board li{grid-template-columns:50px 36px minmax(0,1fr) auto;gap:6px 8px;padding:8px}.board .ops{grid-column:3/-1}
   .wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
   #spin{position:fixed;z-index:5;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:auto;box-shadow:0 0 0 4px var(--sheet)}
   .court{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
@@ -168,6 +173,11 @@ legend{font-weight:700;font-size:14px;padding:0;margin-bottom:8px}
       <div id="rules"></div>
       <button type="button" id="add">枠を追加</button>
       <p id="sum" role="status"></p>
+    </fieldset>
+    <fieldset class="team" hidden>
+      <legend>引き直し</legend>
+      <label class="check"><input type="checkbox" id="capon">回数に上限を付ける（1チームの合計）</label>
+      <div class="size" id="capbox" hidden><button type="button" id="capless" aria-label="上限を1回減らす">−</button><output id="cap"></output><button type="button" id="capmore" aria-label="上限を1回増やす">＋</button><span>回まで（0〜30回）</span></div>
     </fieldset>
     <fieldset class="one">
       <legend>総合値の範囲</legend>
@@ -247,23 +257,41 @@ const plays=(p,q)=>($('sub').checked?p.pos.split('/'):[p.pos.split('/')[0]]).som
 function pool(){const t=types(),q=poss();return P.filter(p=>inRange(p)&&t.includes(p.type)&&plays(p,q)&&!($('nodup').checked&&drawn.has(p.id)))}
 
 /* ---------- チーム作成 ---------- */
-const RULE_MAX=8, SIZE_MAX=15, SAVE='nba2k27-team';
-let mode='one', size=10, rules=[[91,95,1],[87,90,1],[80,85,3],[78,83,5]], draft=null, sel=null, swap=null, uneven=false; // draft={slots,picks（枠と同じ並び。未定は空）}、sel=次に回す枠、swap=入れ替え元の枠
+const RULE_MAX=8, SIZE_MAX=15, CAP_MAX=30, SAVE='nba2k27-team';
+let mode='one', size=10, rules=[[91,95,1],[87,90,1],[80,85,3],[78,83,5]], cap=3, draft=null, sel=null, swap=null, uneven=false; // draft={slots,picks（枠と同じ並び。未定は空）,start（スタメンの枠）,redo（引き直し回数）,off（外した枠と選手）,gone（もう出さない選手）}、sel=次に回す枠、swap=入れ替え元の枠
 try{ // 前回の設定を復元（壊れた値は使わない）
   const s=JSON.parse(localStorage.getItem(SAVE)), int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
-  if(s&&int(s.size,1,SIZE_MAX)&&Array.isArray(s.rules)&&int(s.rules.length,1,RULE_MAX)&&s.rules.every(r=>int(r[0],MIN,r[1])&&int(r[1],r[0],MAX)&&int(r[2],1,SIZE_MAX))){size=s.size;rules=s.rules;if(s.mode==='team')mode='team'}
+  if(s&&int(s.size,1,SIZE_MAX)&&Array.isArray(s.rules)&&int(s.rules.length,1,RULE_MAX)&&s.rules.every(r=>int(r[0],MIN,r[1])&&int(r[1],r[0],MAX)&&int(r[2],1,SIZE_MAX))){size=s.size;rules=s.rules;if(int(s.cap,0,CAP_MAX))cap=s.cap;$('capon').checked=s.capon===true;if(s.mode==='team')mode='team'}
 }catch{}
-const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify({mode,size,rules}))}catch{}};
+const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify({mode,size,rules,cap,capon:$('capon').checked}))}catch{}};
 const within=(p,r)=>p.ov>=r[0]&&p.ov<=r[1];
 const span=r=>r[0]===r[1]?`${r[0]}`:`${r[0]}〜${r[1]}`;
 const who=p=>$('same').checked?p.name.replace(/\s+/g,' '):p.id;
-// 枠を選ばなければ、低い枠から決めて一番強い枠を最後に回す
+// 枠は総合値の低い順に並べる（一覧では逆順に表示する）
 const makeSlots=()=>rules.flatMap(r=>Array(r[2]).fill(r)).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
 const slotsNow=()=>draft?draft.slots:makeSlots(), picksNow=()=>draft?draft.picks:[], count=()=>picksNow().filter(Boolean).length;
-function target(){const s=slotsNow(),p=picksNow();if(sel!==null&&sel<s.length&&!p[sel])return sel;return s.findIndex((_,i)=>!p[i])}
+const redone=()=>draft?draft.redo.reduce((a,b)=>a+(b||0),0):0;
+// 残りの引き直し回数。外したままの枠は、必ず回し直せるように1回分を先に確保する
+const left=()=>$('capon').checked?cap-redone()-Object.keys(draft?.off||{}).length:Infinity;
+// 一覧の並び（スタメン→ベンチ、それぞれ高い枠から）
+const order=()=>{const s=starters(),ids=slotsNow().map((_,i)=>i).reverse();return [...ids.filter(i=>s.includes(i)),...ids.filter(i=>!s.includes(i))]};
+function target(){const p=picksNow();if(sel!==null&&sel<slotsNow().length&&!p[sel])return sel;return order().find(i=>!p[i])??-1}
+// 回した枠より下で、まだ決まっていない枠。なければ一番上の未定枠
+const below=k=>{const o=order(),p=picksNow();return o.slice(o.indexOf(k)+1).find(i=>!p[i])??null};
+// 同じ区分（スタメン/ベンチ）でまだ出ていないポジション。5つとも出たら、また全部から選べる
+function freePos(k){
+  const s=starters(),g=s.includes(k),c=POS.map(t=>picksNow().filter((p,i)=>p&&i!==k&&s.includes(i)===g&&main(p)===t).length),m=Math.min(...c);
+  return POS.filter((_,i)=>c[i]===m);
+}
+let posGroup=null;
+function syncPos(force){ // 次に回す枠に合わせてポジションの選択を更新する
+  const k=target();if(k<0)return;
+  const g=starters().includes(k);if(!force&&g===posGroup)return;
+  posGroup=g;const q=freePos(k);document.querySelectorAll('[name=pos]').forEach(e=>e.checked=q.includes(e.value));
+}
 function entrants(){ // チームに入れられる選手（決定済みを除く。ポジションは1人ごとに変えられるのでここでは絞らない）
   const t=types(),used=new Set(picksNow().filter(Boolean).map(who));
-  return P.filter(p=>t.includes(p.type)&&!($('nodup').checked&&drawn.has(p.id))&&!used.has(who(p)));
+  return P.filter(p=>t.includes(p.type)&&!($('nodup').checked&&drawn.has(p.id))&&!used.has(who(p))&&!draft?.gone.has(who(p)));
 }
 // 全枠を別々の選手で埋められるか調べる（二部マッチング）。埋まるなら使った選手、無理ならnull
 const main=p=>p.pos.split('/')[0];
@@ -274,8 +302,8 @@ function assign(slots,list,ban){
   const put=(i,seen)=>{for(const k of sets[i]){if(k===ban||seen.has(k))continue;seen.add(k);if(!got.has(k)||put(got.get(k),seen)){got.set(k,i);return true}}return false};
   return slots.every((_,i)=>put(i,new Set()))?got:null;
 }
-function candidates(k){ // 範囲が重なる枠でも、残りの枠が埋まらなくなる選手は外す
-  const slots=slotsNow(),picks=picksNow(),all=entrants(),q=poss(),rest=slots.filter((_,i)=>i!==k&&!picks[i]);
+function candidates(k,q=poss()){ // 範囲が重なる枠でも、残りの枠が埋まらなくなる選手は外す
+  const slots=slotsNow(),picks=picksNow(),all=entrants(),rest=slots.filter((_,i)=>i!==k&&!picks[i]);
   // 残りの枠も今のポジションで埋まるならそれを守り、無理なら全ポジションで考える
   for(const list of [all.filter(p=>plays(p,q)),all]){
     const got=assign(rest,list);if(!got)continue;
@@ -291,24 +319,25 @@ function drawRules(){
 const FIVE=5, firstFive=n=>Array.from({length:n},(_,i)=>i).slice(-FIVE), starters=()=>draft?draft.start:firstFive(slotsNow().length);
 const mean=a=>(a.reduce((s,p)=>s+p.ov,0)/a.length).toFixed(1);
 function drawTeam(){
-  const slots=slotsNow(),picks=picksNow(),k=target(),got=picks.filter(Boolean),start=starters(),off=busy?' disabled':'';
-  const row=i=>{const r=slots[i],p=picks[i];
-    return p?`<li class="${i===swap?'swap':''}" style="--c:${(COLOR[p.fr]||COLOR['Free Agency'])[0]}"><i>${span(r)}</i><b>${p.ov}</b><span>${esc(p.name)}<small>${esc(p.team)}</small></span><em>${p.pos}</em><button type="button" data-swap="${i}" aria-pressed="${i===swap}" aria-label="${esc(p.name)}を入れ替える"${off}></button></li>`
-      :`<li class="empty${i===k?' next':''}"><i>${span(r)}</i><b>?</b><span>${i===k?'次に回す枠':'この枠を先に回す'}</span><button type="button" data-slot="${i}" aria-pressed="${i===k}" aria-label="総合値${span(r)}の枠を次に回す"${off}></button></li>`};
+  const slots=slotsNow(),picks=picksNow(),k=target(),got=picks.filter(Boolean),start=starters(),off=busy?' disabled':'',no=busy||left()<1?' disabled':'';
+  const row=i=>{const r=slots[i],p=picks[i],gone=draft?.off[i];
+    return p?`<li class="${i===swap?'swap':''}" style="--c:${(COLOR[p.fr]||COLOR['Free Agency'])[0]}"><i>${span(r)}</i><b>${p.ov}</b><span>${esc(p.name)}<small>${esc(p.team)}</small>${draft.redo[i]?`<small class="cnt">引き直し ${draft.redo[i]}回</small>`:''}</span><em>${p.pos}</em><div class="ops"><button type="button" data-again="${i}" aria-label="${esc(p.name)}を引き直す"${no}>引き直す</button><button type="button" data-off="${i}" aria-label="${esc(p.name)}を外す"${no}>外す</button></div><button type="button" data-swap="${i}" aria-pressed="${i===swap}" aria-label="${esc(p.name)}を入れ替える"${off}></button></li>`
+      :`<li class="empty${i===k?' next':''}"><i>${span(r)}</i><b>?</b><span>${i===k?'次に回す枠':'この枠を先に回す'}${gone?`<small>外した選手：${esc(gone.name)}</small>`:''}</span>${gone?`<em></em><div class="ops"><button type="button" data-undo="${i}" aria-label="${esc(gone.name)}を元に戻す"${off}>元に戻す</button></div>`:''}<button type="button" data-slot="${i}" aria-pressed="${i===k}" aria-label="総合値${span(r)}の枠を次に回す"${off}></button></li>`};
   const group=(name,ids)=>{if(!ids.length)return '';const g=ids.map(i=>picks[i]).filter(Boolean);
     return `<h3>${name}<span>${g.length}/${ids.length}人${g.length?`　平均 ${mean(g)}`:''}</span></h3><ol>${ids.map(row).join('')}</ol>`};
   const ids=slots.map((_,i)=>i).reverse();
   $('team').innerHTML=group('スタメン',ids.filter(i=>start.includes(i)))+group('ベンチ',ids.filter(i=>!start.includes(i)));
-  $('avg').innerHTML=`${got.length}/${slots.length}人`+(got.length?`　平均総合値 <b>${mean(got)}</b>`:'');
-  $('mix').textContent=got.length?'メインポジション：'+POS.map(t=>`${t} ${got.filter(p=>main(p)===t).length}`).join('　'):'回したい枠を選んでください。選ばなければ低い枠から回します。';
+  $('avg').innerHTML=`${got.length}/${slots.length}人`+(got.length?`　平均総合値 <b>${mean(got)}</b>`:'')+(draft?`　引き直し 合計${redone()}回`+($('capon').checked?`（残り${left()}回）`:''):'');
+  $('mix').textContent=got.length?'メインポジション：'+POS.map(t=>`${t} ${got.filter(p=>main(p)===t).length}`).join('　'):'上の枠から順に回します。先に回したい枠があれば押してください。';
   const both=picks.some((p,i)=>p&&start.includes(i))&&picks.some((p,i)=>p&&!start.includes(i));
-  $('swaphint').textContent=swap!==null?`${picks[swap].name}と入れ替える${start.includes(swap)?'ベンチ':'スタメン'}の選手を選んでください。`:both?'決まった選手を押すと、スタメンとベンチを入れ替えられます。':'';
+  $('swaphint').textContent=swap!==null?`${picks[swap].name}と入れ替える${start.includes(swap)?'ベンチ':'スタメン'}の選手を選んでください。`
+    :(both?'決まった選手を押すと、スタメンとベンチを入れ替えられます。':'')+(got.length&&left()<1?(cap?`引き直しは上限の${cap}回に達しました。`:'この設定では引き直しできません。'):'');
 }
 function chooseSwap(i){ // 別の区分の選手を続けて押したら入れ替える
   const s=draft.start;
   if(swap===null)swap=i;else if(swap===i)swap=null;
   else if(s.includes(swap)===s.includes(i))swap=i;
-  else{const [out,into]=s.includes(swap)?[swap,i]:[i,swap];draft.start=s.map(x=>x===out?into:x);swap=null}
+  else{const [out,into]=s.includes(swap)?[swap,i]:[i,swap];draft.start=s.map(x=>x===out?into:x);swap=null;syncPos(true)}
 }
 /* 残りを一気に決めるときの割り当て。決定済みも数えて、少ないポジションから順に足す
    （10人なら各2人）。スタメンにはなるべく別々のポジションを置く */
@@ -331,7 +360,7 @@ function planRest(){
 const full=()=>!!draft&&count()===draft.slots.length;
 function refreshTeam(){
   const list=entrants(),sum=rules.reduce((a,r)=>a+r[2],0),slots=slotsNow(),k=target(),n=count();
-  $('size').textContent=size;
+  $('size').textContent=size;$('cap').textContent=cap;$('capbox').hidden=!$('capon').checked;
   let short='';
   document.querySelectorAll('.rule').forEach((e,i)=>{const r=rules[i],n=new Set(list.filter(p=>within(p,r)).map(who)).size,ng=!draft&&n<r[2];
     e.querySelectorAll('input').forEach((x,c)=>x.value=r[c]);
@@ -339,7 +368,7 @@ function refreshTeam(){
   const hit=P.filter(p=>rules.some(r=>within(p,r))),here=full()?[]:list.filter(p=>within(p,slots[k]));
   document.querySelectorAll('.n').forEach((e,i)=>e.textContent=hit.filter(p=>p.type===i).length+'人');
   document.querySelectorAll('#poss small').forEach((e,i)=>e.textContent=here.filter(p=>plays(p,[POS[i]])).length+'人');
-  $('posname').textContent=full()?'ポジション':`次に回す枠（${span(slots[k])}）のポジション`;$('posset').hidden=full();
+  $('posname').textContent=full()?'ポジション':`次に回す${starters().includes(k)?'スタメン':'ベンチ'}枠（${span(slots[k])}）のポジション`;$('posset').hidden=full();
   const d=size-sum;$('sum').className=d?'ng':'';
   $('sum').textContent=`枠の合計 ${sum}/${size}人`+(d>0?`：あと${d}枠足りません`:d<0?`：${-d}枠多すぎます`:'');
   let msg='',cand=[];
@@ -350,7 +379,7 @@ function refreshTeam(){
   else if(short)msg=`総合値${short}の候補が足りません。範囲や条件を広げるか、履歴を消してください。`;
   else{cand=candidates(k);msg=cand.length?(draft?`${n}/${slots.length}人が決定。枠とポジションは1人ごとに選べます。ほかの設定を変えるには「最初からやり直す」を押してください。`:'回す枠とポジションは、チーム一覧で1人ごとに選べます。'):here.some(p=>plays(p,poss()))?'範囲が重なる枠を合わせると候補が足りません。条件を広げてください。':`総合値${span(slots[k])}に、選んだポジションの選手がいません。ポジションを増やすか、別の枠を選んでください。`}
   $('pool').textContent=msg;
-  if(!busy){$('spin').disabled=!cand.length&&!full();$('spin').textContent=full()?'新しいチームを作る':`${n+1}人目を回す（${span(slots[k])}）`}
+  if(!busy){$('spin').disabled=!cand.length&&!full();$('spin').textContent=full()?'新しいチームを作る':draft?.off[k]?`外した枠を回す（${span(slots[k])}）`:`${n+1}人目を回す（${span(slots[k])}）`}
   $('rest').disabled=busy||full()||!draft&&!!(d||short)||!assign(slots.filter((_,i)=>!picksNow()[i]),list);$('redo').disabled=busy||!draft;$('rest').hidden=full();
   if(!busy&&!$('court').classList.contains('done')) $('left').textContent=cand.length+'人';
   drawTeam();
@@ -361,6 +390,7 @@ function lock(){
   $('posset').querySelectorAll('input').forEach(e=>e.disabled=busy);
   if(busy||draft)return;
   $('less').disabled=size<=1;$('more').disabled=size>=SIZE_MAX;$('add').disabled=rules.length>=RULE_MAX;
+  $('capless').disabled=cap<=0;$('capmore').disabled=cap>=CAP_MAX;
   document.querySelectorAll('[data-del]').forEach(e=>e.disabled=rules.length<2);
 }
 function idle(){ // 抽選前の画面に戻す
@@ -369,7 +399,10 @@ function idle(){ // 抽選前の画面に戻す
   cells.forEach((c,i)=>{c.classList.remove('hit','live');show(i,null)});
   $('stage').textContent=mode==='team'?'枠を決めて回してください':'範囲を決めて回してください';
 }
+const posOf={one:{q:POS,sub:true},team:{q:POS,sub:false}};let shown='one';
 function setMode(){
+  posOf[shown]={q:poss(),sub:$('sub').checked};shown=mode;posGroup=true;
+  document.querySelectorAll('[name=pos]').forEach(e=>e.checked=posOf[mode].q.includes(e.value));$('sub').checked=posOf[mode].sub;
   document.querySelectorAll('.team').forEach(e=>e.hidden=mode!=='team');document.querySelectorAll('.one').forEach(e=>e.hidden=mode!=='one');
   document.querySelector(`[name=mode][value=${mode}]`).checked=true;
   // ポジション欄は、チーム作成では枠を選ぶ一覧のそばに置く
@@ -377,11 +410,14 @@ function setMode(){
   if(mode==='one')$('spin').textContent='ルーレットを回す';
   idle();refresh();lock();
 }
-$('team').onclick=e=>{const {slot,swap:w}=e.target.dataset,i=slot??w;if(i===undefined||busy)return;if(slot===undefined)chooseSwap(+i);else{sel=+i;swap=null}refresh();$('team').querySelector(`[data-slot="${i}"],[data-swap="${i}"]`)?.focus({preventScroll:true})};
+$('team').onclick=e=>{const {slot,swap:w,again,off,undo}=e.target.dataset,i=slot??w;if(busy)return;if(off!==undefined)return takeOff(+off);if(undo!==undefined)return putBack(+undo);if(again!==undefined&&!busy)return redraw(+again);if(i===undefined||busy)return;if(slot===undefined)chooseSwap(+i);else{sel=+i;swap=null;syncPos()}refresh();$('team').querySelector(`[data-slot="${i}"],[data-swap="${i}"]`)?.focus({preventScroll:true})};
 const edited=()=>{sel=null;save();refresh();lock()};
 $('modes').onchange=e=>{mode=e.target.value;save();setMode()};
 $('less').onclick=()=>{size=Math.max(1,size-1);edited()};
 $('more').onclick=()=>{size=Math.min(SIZE_MAX,size+1);edited()};
+$('capon').onchange=()=>edited();
+$('capless').onclick=()=>{cap=Math.max(0,cap-1);edited()};
+$('capmore').onclick=()=>{cap=Math.min(CAP_MAX,cap+1);edited()};
 $('add').onclick=()=>{ // 足りない人数分の枠を、一番低い枠のすぐ下に作る
   if(rules.length>=RULE_MAX)return;
   const low=Math.min(...rules.map(r=>r[0])),hi=Math.max(MIN,low-1),need=size-rules.reduce((a,r)=>a+r[2],0);
@@ -391,15 +427,33 @@ $('rules').onchange=e=>{
   const r=rules[+e.target.closest('.rule').dataset.r],c=+e.target.dataset.c,v=e.target.value;
   if(v!==''){if(c===2)r[2]=Math.min(SIZE_MAX,Math.max(1,Math.round(+v)));else{r[c]=clamp(+v);if(r[0]>r[1])r[1-c]=r[c]}}
   edited()};
-const begin=()=>{if(!draft){const slots=makeSlots();draft={slots,picks:[],start:firstFive(slots.length)};uneven=false}swap=null};
+const begin=()=>{if(!draft){const slots=makeSlots();draft={slots,picks:[],start:firstFive(slots.length),redo:[],off:{},gone:new Set()};uneven=false}swap=null};
 async function nextPick(quick,k,all){
   begin();k??=target();all??=candidates(k);if(!all.length){if(!count())draft=null;refresh();lock();return false}
-  await spin(all,{quick,label:`${count()+1}/${draft.slots.length}人目　${span(draft.slots[k])}`,pick:p=>{draft.picks[k]=p;sel=null}});
+  await spin(all,{quick,label:`${draft.off[k]?`引き直し${(draft.redo[k]||0)+1}回目`:`${count()+1}/${draft.slots.length}人目`}　${span(draft.slots[k])}`,pick:p=>{draft.picks[k]=p;if(draft.off[k]){delete draft.off[k];draft.redo[k]=(draft.redo[k]||0)+1}sel=below(k);syncPos(true)}});
   if(full()){if(!quick)await wait(1800);toBoard()}
   return true;
 }
+function takeOff(k){
+  if(left()<1)return; // 選手を外して枠を未定に戻す。空いたポジションは次の抽選の選択に戻る
+  const old=draft.picks[k];swap=null;
+  delete draft.picks[k];draft.gone.add(who(old));
+  if(!assign(draft.slots.filter((_,i)=>!draft.picks[i]),entrants())){ // 外すと埋められなくなる場合は取り消す
+    draft.picks[k]=old;draft.gone.delete(who(old));refresh();$('swaphint').textContent=`${old.name}の枠は、代わりに入れる選手がいないため外せません。`;return}
+  draft.off[k]=old;sel=null;syncPos(true);refresh();
+}
+function putBack(k){ // 回し直す前なら、外した選手を元に戻せる
+  const old=draft.off[k];draft.picks[k]=old;draft.gone.delete(who(old));delete draft.off[k];swap=null;sel=null;syncPos(true);refresh();
+}
+async function redraw(k){
+  if(left()<1)return; // 決まった枠だけをもう一度回す。ポジションは同じ区分のほかの選手と重ならないものから選ぶ
+  const old=draft.picks[k],all=candidates(k,freePos(k)),keep=target();swap=null;
+  if(!all.length){refresh();$('swaphint').textContent=`${old.name}の枠は、条件に合う別の選手がいないため引き直せません。`;return}
+  delete draft.picks[k];draft.redo[k]=(draft.redo[k]||0)+1;drawTeam();
+  await spin(all,{label:`引き直し${draft.redo[k]}回目　${span(draft.slots[k])}`,pick:p=>{draft.picks[k]=p;sel=keep<0?null:keep;syncPos(true)}});
+}
 const toBoard=()=>$('board').scrollIntoView({block:innerWidth<=900?'start':'nearest',behavior:reduce?'auto':'smooth'});
-function resetTeam(){draft=null;sel=null;swap=null;uneven=false;idle();refresh();lock()}
+function resetTeam(){draft=null;sel=null;swap=null;uneven=false;syncPos(true);idle();refresh();lock()}
 $('redo').onclick=()=>{if(!busy)resetTeam()};
 $('rest').onclick=async()=>{if(busy)return;begin();
   const p=planRest();if(!p){refresh();lock();return}
